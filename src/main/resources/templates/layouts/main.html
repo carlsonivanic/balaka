@@ -800,6 +800,35 @@
             </div>
         </aside>
 
+        <!-- Keeps the sidebar groups open or closed, and the menu scroll position, across page loads -->
+        <script th:attr="nonce=${cspNonce}">
+            (function () {
+                var KEY = 'balaka.sidebar.open';
+                var state = {};
+                try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { state = {}; }
+                ['sidebar-nav', 'mobile-sidebar-nav'].forEach(function (navId) {
+                    var nav = document.getElementById(navId);
+                    if (!nav) return;
+                    nav.querySelectorAll(':scope > details').forEach(function (group) {
+                        var summary = group.querySelector('summary');
+                        var name = summary ? summary.textContent.trim() : '';
+                        if (!name) return;
+                        if (name in state) group.open = state[name];
+                        group.addEventListener('toggle', function () {
+                            state[name] = group.open;
+                            localStorage.setItem(KEY, JSON.stringify(state));
+                        });
+                    });
+                    var scrollKey = 'balaka.sidebar.scroll.' + navId;
+                    var top = Number(sessionStorage.getItem(scrollKey));
+                    if (top) nav.scrollTop = top;
+                    window.addEventListener('pagehide', function () {
+                        sessionStorage.setItem(scrollKey, String(nav.scrollTop));
+                    });
+                });
+            })();
+        </script>
+
         <!-- Main Content -->
         <div class="flex-1 flex flex-col min-h-screen">
             <!-- Top Header -->
