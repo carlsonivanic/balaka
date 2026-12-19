@@ -376,12 +376,12 @@ public class TaxFilingCheckService {
     }
 
     private Line pph21(YearMonth period, Ledger ledger, Map<String, String> explanations) {
-        JournalTemplate template;
-        try {
-            template = payrollReconciliationService.resolvePayrollTemplate();
-        } catch (IllegalStateException e) {
-            return line(LineCode.PPH21, Status.NOT_CONFIGURED, new Amounts(null, null, null), e.getMessage(), explanations, List.of());
+        Optional<JournalTemplate> payrollTemplate = payrollReconciliationService.findPayrollTemplate();
+        if (payrollTemplate.isEmpty()) {
+            return line(LineCode.PPH21, Status.NOT_CONFIGURED, new Amounts(null, null, null),
+                    "Template payroll \"" + PayrollReconciliationService.PAYROLL_TEMPLATE_NAME + "\" tidak ditemukan.", explanations, List.of());
         }
+        JournalTemplate template = payrollTemplate.get();
         Optional<ChartOfAccount> account = template.getLines().stream()
                 .filter(l -> l.getPosition() == JournalPosition.CREDIT && l.getAccount() != null && l.getFormula() != null
                         && "pph21".equals(l.getFormula().trim()))

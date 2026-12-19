@@ -89,7 +89,12 @@ public class PayrollReconciliationService {
                         + payrollTemplateId + ", name: " + PAYROLL_TEMPLATE_NAME + ")"));
     }
 
-    private Optional<JournalTemplate> findPayrollTemplate() {
+    /**
+     * The payroll template, empty when there is none. Callers inside another transaction use this rather than
+     * catching {@link #resolvePayrollTemplate}'s exception: thrown through this transactional bean, it marks
+     * the caller's transaction rollback-only.
+     */
+    public Optional<JournalTemplate> findPayrollTemplate() {
         return journalTemplateRepository.findByIdWithLines(payrollTemplateId)
                 .or(() -> journalTemplateRepository.findByTemplateNameWithLines(PAYROLL_TEMPLATE_NAME));
     }
