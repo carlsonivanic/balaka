@@ -193,3 +193,13 @@
         margin-bottom: 20px;
     }
 }
+
+/* Sidebar menus scroll by wheel and touch without a visible scrollbar */
+#sidebar-nav,
+#mobile-sidebar-nav {
+    scrollbar-width: none;
+}
+#sidebar-nav::-webkit-scrollbar,
+#mobile-sidebar-nav::-webkit-scrollbar {
+    display: none;
+}
