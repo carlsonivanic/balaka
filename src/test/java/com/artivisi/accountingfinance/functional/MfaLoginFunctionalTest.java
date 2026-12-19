@@ -7,6 +7,7 @@ import com.artivisi.accountingfinance.repository.UserRepository;
 import com.artivisi.accountingfinance.security.MfaAttemptService;
 import com.artivisi.accountingfinance.security.MfaService;
 import com.artivisi.accountingfinance.security.TotpService;
+import com.artivisi.accountingfinance.security.TrustedDeviceRememberMeServices;
 import com.artivisi.accountingfinance.ui.PlaywrightTestBase;
 import com.microsoft.playwright.APIResponse;
 import com.microsoft.playwright.Locator;
@@ -206,11 +207,96 @@ class MfaLoginFunctionalTest extends PlaywrightTestBase {
         assertTrue(userRepository.findByUsername(admin.getUsername()).orElseThrow().getMfaEnabled());
     }
 
+    @Test
+    @DisplayName("Ingat perangkat ini: after the code, a closed browser comes back signed in without login or code")
+    void rememberedDeviceSkipsLoginAndCode() {
+        User user = mfaUser(Role.STAFF);
+        String secret = enableMfa(user);
+
+        loginExpectingSecondFactor(user.getUsername(), true);
+        assertTrue(rememberCookie().isEmpty(), "cookie issued before the second factor");
+
+        page.fill("#code", totpService.generateCode(secret, totpService.currentStep()));
+        page.click("[data-testid='mfa-verify-submit']");
+        page.waitForURL("**/dashboard", new com.microsoft.playwright.Page.WaitForURLOptions().setTimeout(30000));
+
+        com.microsoft.playwright.options.Cookie remember = rememberCookie().orElseThrow();
+        assertTrue(remember.httpOnly, "remember-me cookie readable by scripts");
+        assertTrue(remember.expires > System.currentTimeMillis() / 1000.0 + 29L * 24 * 3600,
+                "remember-me cookie expires in under 29 days");
+
+        // Closing the browser drops the session cookie and keeps the persistent one.
+        keepOnlyRememberCookie();
+        APIResponse dashboard = page.request().get(baseUrl() + "/dashboard",
+                RequestOptions.create().setMaxRedirects(0));
+        assertEquals(200, dashboard.status(), "remembered device was not signed back in: "
+                + dashboard.headers().get("location"));
+    }
+
+    @Test
+    @DisplayName("Ingat perangkat ini with the password alone gives no cookie")
+    void passwordAloneGetsNoRememberCookie() {
+        User user = mfaUser(Role.STAFF);
+        enableMfa(user);
+
+        loginExpectingSecondFactor(user.getUsername(), true);
+        // Spring's own parameter name, posted by hand: the login form must never issue the cookie.
+        page.request().post(baseUrl() + "/login", RequestOptions.create()
+                .setForm(com.microsoft.playwright.options.FormData.create()
+                        .set("username", user.getUsername()).set("password", PASSWORD)
+                        .set("remember-me", "on").set("rememberDevice", "on")
+                        .set("_csrf", page.locator("input[name='_csrf']").first().inputValue()))
+                .setMaxRedirects(0));
+
+        assertTrue(rememberCookie().isEmpty(), "remember-me cookie issued without the second factor");
+    }
+
+    @Test
+    @DisplayName("a password change ends the remembered device")
+    void passwordChangeEndsRememberedDevice() {
+        User user = mfaUser(Role.STAFF);
+        String secret = enableMfa(user);
+
+        loginExpectingSecondFactor(user.getUsername(), true);
+        page.fill("#code", totpService.generateCode(secret, totpService.currentStep()));
+        page.click("[data-testid='mfa-verify-submit']");
+        page.waitForURL("**/dashboard", new com.microsoft.playwright.Page.WaitForURLOptions().setTimeout(30000));
+        assertTrue(rememberCookie().isPresent());
+
+        User reloaded = userRepository.findByUsername(user.getUsername()).orElseThrow();
+        reloaded.setPassword(passwordEncoder.encode("Lain456!xyz"));
+        userRepository.save(reloaded);
+
+        keepOnlyRememberCookie();
+        navigateTo("/dashboard");
+        waitForPageLoad();
+        assertThat(page).hasURL(java.util.regex.Pattern.compile(".*/login.*"));
+        assertTrue(rememberCookie().isEmpty(), "rejected remember-me cookie was not cleared");
+    }
+
+    private java.util.Optional<com.microsoft.playwright.options.Cookie> rememberCookie() {
+        return page.context().cookies().stream()
+                .filter(c -> c.name.equals(TrustedDeviceRememberMeServices.COOKIE_NAME)).findFirst();
+    }
+
+    private void keepOnlyRememberCookie() {
+        com.microsoft.playwright.options.Cookie remember = rememberCookie().orElseThrow();
+        page.context().clearCookies();
+        page.context().addCookies(List.of(remember));
+    }
+
     private void loginExpectingSecondFactor(String username) {
+        loginExpectingSecondFactor(username, false);
+    }
+
+    private void loginExpectingSecondFactor(String username, boolean rememberDevice) {
         navigateTo("/login");
         waitForPageLoad();
         page.fill("input[name='username']", username);
         page.fill("input[name='password']", PASSWORD);
+        if (rememberDevice) {
+            page.check("#rememberDevice");
+        }
         page.click("button[type='submit']");
         page.waitForURL("**/mfa-verify", new com.microsoft.playwright.Page.WaitForURLOptions().setTimeout(30000));
     }

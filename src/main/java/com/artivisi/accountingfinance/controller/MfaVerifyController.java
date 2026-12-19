@@ -5,7 +5,9 @@ import com.artivisi.accountingfinance.repository.UserRepository;
 import com.artivisi.accountingfinance.security.MfaAttemptService;
 import com.artivisi.accountingfinance.security.MfaEnforcementFilter;
 import com.artivisi.accountingfinance.security.MfaService;
+import com.artivisi.accountingfinance.security.TrustedDeviceRememberMeServices;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -29,13 +31,16 @@ public class MfaVerifyController {
     private final MfaService mfaService;
     private final MfaAttemptService attemptService;
     private final UserRepository userRepository;
+    private final TrustedDeviceRememberMeServices rememberMeServices;
 
     public MfaVerifyController(MfaService mfaService,
                                MfaAttemptService attemptService,
-                               UserRepository userRepository) {
+                               UserRepository userRepository,
+                               TrustedDeviceRememberMeServices rememberMeServices) {
         this.mfaService = mfaService;
         this.attemptService = attemptService;
         this.userRepository = userRepository;
+        this.rememberMeServices = rememberMeServices;
     }
 
     @GetMapping("/mfa-verify")
@@ -55,6 +60,7 @@ public class MfaVerifyController {
     public String verify(@RequestParam(name = "code", required = false) String code,
                          @RequestParam(name = "recoveryCode", required = false) String recoveryCode,
                          HttpServletRequest request,
+                         HttpServletResponse response,
                          Model model) {
         User user = currentUser();
         if (user == null || !mfaService.mustVerify(user)) {
@@ -92,6 +98,8 @@ public class MfaVerifyController {
         }
         HttpSession session = request.getSession(true);
         session.setAttribute(MfaEnforcementFilter.VERIFIED_USER_SESSION_ATTRIBUTE, user.getUsername());
+        rememberMeServices.issueIfRequested(request, response,
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication());
         return HOME_REDIRECT;
     }
 

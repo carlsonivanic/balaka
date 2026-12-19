@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authentication.RememberMeAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -89,7 +90,9 @@ public class MfaEnforcementFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (mfaService.mustVerify(user) && !isVerifiedSession(request, user)) {
+        if (mfaService.mustVerify(user) && !isVerifiedSession(request, user)
+                && !(auth instanceof RememberMeAuthenticationToken)) {
+            // A remember-me cookie is issued only after the second factor (TrustedDeviceRememberMeServices).
             redirect(request, response, "/mfa-verify", "verify");
             return;
         }

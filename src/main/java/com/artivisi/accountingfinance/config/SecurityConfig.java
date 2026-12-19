@@ -4,7 +4,9 @@ import java.time.ZoneId;
 import com.artivisi.accountingfinance.security.BearerTokenAuthenticationFilter;
 import com.artivisi.accountingfinance.repository.UserRepository;
 import com.artivisi.accountingfinance.security.CspNonceHeaderWriter;
+import com.artivisi.accountingfinance.security.MfaService;
 import com.artivisi.accountingfinance.security.StaleSessionFilter;
+import com.artivisi.accountingfinance.security.TrustedDeviceRememberMeServices;
 import com.artivisi.accountingfinance.service.PasswordChangeService;
 import com.artivisi.accountingfinance.service.SecurityAuditService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -59,7 +61,9 @@ public class SecurityConfig {
             UserDetailsService userDetailsService,
             BearerTokenAuthenticationFilter bearerTokenAuthenticationFilter,
             SecurityAuditService securityAuditService,
-            UserRepository userRepository) throws Exception {
+            UserRepository userRepository,
+            TrustedDeviceRememberMeServices rememberMeServices,
+            MfaService mfaService) throws Exception {
         http
             .userDetailsService(userDetailsService)
             // Add Bearer token authentication filter before username/password filter
@@ -104,10 +108,12 @@ public class SecurityConfig {
             .cors(cors -> cors.disable())
             .formLogin(form -> form
                 .loginPage("/login")
-                .successHandler(loginSuccessHandler())
+                .successHandler(loginSuccessHandler(rememberMeServices, userRepository, mfaService))
                 .failureHandler(loginFailureHandler(securityAuditService))
                 .permitAll()
             )
+            // Restores a session from the "Ingat perangkat ini" cookie; also clears it on Keluar.
+            .rememberMe(rememberMe -> rememberMe.rememberMeServices(rememberMeServices))
             .logout(logout -> logout
                 .logoutSuccessUrl("/login?logout")
                 .permitAll()
@@ -202,13 +208,24 @@ public class SecurityConfig {
      * Records on the session when it was authenticated; StaleSessionFilter compares it with the user's
      * credentials_changed_at. Otherwise the default: back to the saved request, or / (HomeController picks
      * the dashboard or the self-service pages by role).
+     *
+     * <p>A ticked "Ingat perangkat ini" is recorded on the session. The cookie is sent here only when the
+     * user has no second factor to pass; otherwise MfaVerifyController sends it after the code is accepted.
      */
-    private static AuthenticationSuccessHandler loginSuccessHandler() {
+    private static AuthenticationSuccessHandler loginSuccessHandler(TrustedDeviceRememberMeServices rememberMeServices,
+                                                                    UserRepository userRepository,
+                                                                    MfaService mfaService) {
         SavedRequestAwareAuthenticationSuccessHandler delegate = new SavedRequestAwareAuthenticationSuccessHandler();
         delegate.setDefaultTargetUrl("/");
         return (request, response, authentication) -> {
             request.getSession().setAttribute(PasswordChangeService.SESSION_AUTHENTICATED_AT,
                     java.time.LocalDateTime.now(ZoneId.systemDefault()).truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+            rememberMeServices.requestOnLogin(request);
+            boolean secondFactorPending = userRepository.findByUsername(authentication.getName())
+                    .map(mfaService::mustVerify).orElse(true);
+            if (!secondFactorPending) {
+                rememberMeServices.issueIfRequested(request, response, authentication);
+            }
             delegate.onAuthenticationSuccess(request, response, authentication);
         };
     }
@@ -218,6 +235,20 @@ public class SecurityConfig {
         return request.getRequestURI().startsWith(API_PREFIX)
                 && authorization != null
                 && authorization.startsWith("Bearer ");
+    }
+
+    /**
+     * Signs the remember-me cookie. Derived from app.encryption.key so it survives restarts and needs no
+     * new secret; the prefix keeps the derived value distinct from the AES key itself.
+     */
+    @Bean
+    public TrustedDeviceRememberMeServices rememberMeServices(
+            @Value("${app.encryption.key}") String encryptionKey,
+            UserDetailsService userDetailsService) {
+        if (encryptionKey == null || encryptionKey.isBlank()) {
+            throw new IllegalStateException("app.encryption.key is required to sign remember-me cookies");
+        }
+        return new TrustedDeviceRememberMeServices("balaka-remember-me:" + encryptionKey, userDetailsService);
     }
 
     @Bean
