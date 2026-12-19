@@ -78,6 +78,8 @@ public enum ApiScope {
     EVIDENCE_READ("evidence:read",
             "Read evidence requirements, per-transaction evidence and gaps, the contract register and missing bank statements",
             Permission.EVIDENCE_VIEW),
+    EVIDENCE_WRITE("evidence:write", "Archive monthly bank statements",
+            Permission.EVIDENCE_MANAGE),
     CLOSE_CHECKS_READ("close-checks:read",
             "Read the period close checklist, each close check and the shareholder current account statement",
             Permission.FISCAL_PERIOD_VIEW),

@@ -1,5 +1,6 @@
 package com.artivisi.accountingfinance.controller.api;
 
+import com.artivisi.accountingfinance.entity.BankStatementArchive;
 import com.artivisi.accountingfinance.service.BankStatementArchiveService;
 import com.artivisi.accountingfinance.service.BankStatementArchiveService.MissingStatement;
 import com.artivisi.accountingfinance.service.EvidenceQueryService;
@@ -15,15 +16,20 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
-/** Read-only evidence layer (issue #48). Rules, contracts and archives are maintained in the web UI. */
+/** Evidence layer (issue #48). Rules and contracts are maintained in the web UI; bank statements can also be archived here. */
 @RestController
 @RequestMapping("/api/evidence")
 @Tag(name = "Evidence", description = "Required documents per transaction, evidence gaps, contract register, bank statement archive")
@@ -82,5 +88,25 @@ public class EvidenceApiController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf,
             @RequestParam int graceDays) {
         return ResponseEntity.ok(archiveService.missingStatements(asOf, graceDays));
+    }
+
+    public record ArchivedStatement(UUID id, UUID bankAccountId, YearMonth month, UUID documentId,
+                                    LocalDate retentionUntil) {}
+
+    @PostMapping("/bank-statements")
+    @PreAuthorize("hasAuthority('SCOPE_evidence:write')")
+    @Operation(summary = "Archive the bank statement of one account and month",
+            description = "Multipart upload, same rules as the web archive: the month must have ended. "
+                    + "An existing file for that month is kept as SUPERSEDED.")
+    @ApiResponse(responseCode = "400", description = "Month not ended, file empty or bank account unknown")
+    public ResponseEntity<ArchivedStatement> archiveStatement(
+            @RequestParam UUID bankAccountId,
+            @RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+            @RequestParam("file") MultipartFile file,
+            org.springframework.security.core.Authentication authentication) throws IOException {
+        BankStatementArchive saved = archiveService.archive(bankAccountId, month, file, authentication.getName(),
+                LocalDate.now(ZoneId.systemDefault()));
+        return ResponseEntity.ok(new ArchivedStatement(saved.getId(), bankAccountId, month,
+                saved.getDocument().getId(), saved.getRetentionUntil()));
     }
 }
