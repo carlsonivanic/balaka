@@ -244,7 +244,7 @@ public class TaxFilingCheckService {
     // ==================== Lines ====================
 
     private Line ppnDpp(YearMonth period, Map<String, String> explanations) {
-        BigDecimal book = salesTaxChainService.getReconciliation(period.getYear(), period.getMonthValue()).bookedRevenue();
+        BigDecimal book = salesTaxChainService.bookedRevenue(period.getYear(), period.getMonthValue());
         Optional<TaxFiling> filing = filing(TaxFilingType.PPN, period);
         BigDecimal reported = filing.map(f -> sumLines(f, PPN_DPP_KEYS)).orElse(null);
         BigDecimal reportedFaktur = filing.map(f -> sumLines(f, PPN_FAKTUR_DPP_KEYS)).orElse(null);

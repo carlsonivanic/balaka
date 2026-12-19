@@ -153,6 +153,21 @@ public class SalesTaxChainService {
         return findExceptions(from, to).stream().filter(e -> e.type() == type).toList();
     }
 
+    /**
+     * Revenue booked in one masa, the "book" side of the SPT Masa PPN DPP check. Unlike
+     * {@link #getReconciliation} it reads no tax account, so it works for a company that is not PKP
+     * and has no PPN accounts.
+     */
+    public BigDecimal bookedRevenue(int year, int month) {
+        YearMonth masa = YearMonth.of(year, month);
+        LocalDate start = masa.atDay(1);
+        LocalDate end = masa.atEndOfMonth();
+        return load().revenue.stream()
+                .filter(r -> !r.transactionDate().isBefore(start) && !r.transactionDate().isAfter(end))
+                .map(TransactionAmount::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
     public Reconciliation getReconciliation(int year, int month) {
         YearMonth masa = YearMonth.of(year, month);
         LocalDate start = masa.atDay(1);

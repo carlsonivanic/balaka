@@ -9,6 +9,7 @@ import com.artivisi.accountingfinance.repository.ChartOfAccountRepository;
 import com.artivisi.accountingfinance.repository.UserRepository;
 import com.artivisi.accountingfinance.service.ChartOfAccountService;
 import com.artivisi.accountingfinance.service.DeviceAuthService;
+import com.artivisi.accountingfinance.service.TaxFilingCheckService;
 import com.artivisi.accountingfinance.ui.PlaywrightTestBase;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -57,6 +58,7 @@ class TaxFilingCheckTest extends PlaywrightTestBase {
     @Autowired private ChartOfAccountRepository accountRepository;
     @Autowired private ChartOfAccountService accountService;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private TaxFilingCheckService taxFilingCheckService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private APIRequestContext api;
@@ -439,6 +441,31 @@ class TaxFilingCheckTest extends PlaywrightTestBase {
         row.put("pph", pph);
         row.put("status", "NORMAL");
         return row;
+    }
+
+    @Test
+    @DisplayName("A company that is not PKP and has no PPN accounts still gets the SPT checklist and the monthly check")
+    void withoutPpnAccounts() {
+        Map<String, Object> saved = jdbcTemplate.queryForMap(
+                "SELECT id_output_tax_account, id_input_tax_account FROM company_config");
+        jdbcTemplate.update("UPDATE company_config SET id_output_tax_account = NULL, id_input_tax_account = NULL");
+        try {
+            var lines = taxFilingCheckService.check(java.time.YearMonth.of(2010, 5)).lines();
+            assertThat(lines).filteredOn(l -> l.code() == TaxFilingCheckService.LineCode.PPN_PAYABLE)
+                    .singleElement().extracting(TaxFilingCheckService.Line::status)
+                    .isEqualTo(TaxFilingCheckService.Status.NOT_CONFIGURED);
+            assertThat(lines).filteredOn(l -> l.code() == TaxFilingCheckService.LineCode.PPN_DPP)
+                    .singleElement().extracting(TaxFilingCheckService.Line::bookAmount).isNotNull();
+
+            loginAsAdmin();
+            assertThat(page.navigate(baseUrl() + "/reports/spt-checklist?year=2010").status()).isEqualTo(200);
+            assertThat(page.locator("body")).not().containsText("Conflict");
+            assertThat(page.navigate(baseUrl() + "/reports/tax-check?period=2010-05").status()).isEqualTo(200);
+            assertThat(page.locator("[data-testid='tax-check-row-PPN_PAYABLE']")).containsText("Belum dikonfigurasi");
+        } finally {
+            jdbcTemplate.update("UPDATE company_config SET id_output_tax_account = ?, id_input_tax_account = ?",
+                    saved.get("id_output_tax_account"), saved.get("id_input_tax_account"));
+        }
     }
 
     @Test
