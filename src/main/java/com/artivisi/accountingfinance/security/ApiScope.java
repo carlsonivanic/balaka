@@ -94,7 +94,28 @@ public enum ApiScope {
     BANK_RECON_WRITE("bank-recon:write",
             "Configure parsers, import statements, match items, create transactions from and complete reconciliations",
             Permission.BANK_RECONCILIATION_IMPORT, Permission.BANK_RECONCILIATION_MATCH,
-            Permission.BANK_RECONCILIATION_COMPLETE, Permission.BANK_RECONCILIATION_CONFIG);
+            Permission.BANK_RECONCILIATION_COMPLETE, Permission.BANK_RECONCILIATION_CONFIG),
+    AMORTIZATION_READ("amortization:read", "Read amortization schedules (prepaid expense, unearned and accrued revenue) and their entries",
+            Permission.AMORTIZATION_VIEW),
+    AMORTIZATION_WRITE("amortization:write", "Create, cancel and delete amortization schedules; post and skip their entries",
+            Permission.AMORTIZATION_CREATE, Permission.AMORTIZATION_EDIT, Permission.AMORTIZATION_POST),
+    CLIENTS_READ("clients:read", "Read customers",
+            Permission.CLIENT_VIEW),
+    CLIENTS_WRITE("clients:write", "Create, update, activate and deactivate customers",
+            Permission.CLIENT_CREATE, Permission.CLIENT_EDIT),
+    INVOICES_READ("invoices:read", "Read customer invoices and their payments",
+            Permission.INVOICE_VIEW),
+    INVOICES_WRITE("invoices:write", "Create, update, send, cancel and delete invoices; record invoice payments",
+            Permission.INVOICE_CREATE, Permission.INVOICE_EDIT, Permission.INVOICE_SEND, Permission.INVOICE_MARK_PAID),
+    VENDORS_READ("vendors:read", "Read vendors",
+            Permission.VENDOR_VIEW),
+    VENDORS_WRITE("vendors:write", "Create, update, activate and deactivate vendors",
+            Permission.VENDOR_CREATE, Permission.VENDOR_EDIT),
+    INVENTORY_READ("inventory:read", "Read products, stock balances and inventory transactions",
+            Permission.PRODUCT_VIEW, Permission.INVENTORY_VIEW),
+    INVENTORY_WRITE("inventory:write", "Create and update products; record inventory purchases, sales and adjustments",
+            Permission.PRODUCT_CREATE, Permission.PRODUCT_EDIT, Permission.INVENTORY_PURCHASE,
+            Permission.INVENTORY_SALE, Permission.INVENTORY_ADJUST);
 
     private static final Map<String, ApiScope> BY_NAME = Arrays.stream(values())
             .collect(Collectors.toUnmodifiableMap(ApiScope::scope, Function.identity()));
